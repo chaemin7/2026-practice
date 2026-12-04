@@ -1,3 +1,4 @@
+import random
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from html import escape
 
@@ -11,21 +12,27 @@ st.set_page_config(
 )
 
 PLAYERS = {
-    "김영웅": {"at_bats": 25, "hits": 10, "walks": 0},
-    "안현민": {"at_bats": 30, "hits": 10, "walks": 10},
+    "김영웅": {"at_bats": 20, "hits": 6, "walks": 1},
+    "안현민": {"at_bats": 20, "hits": 9, "walks": 2},
+    "박해민": {"at_bats": 25, "hits": 7, "walks": 5},
+    "김도영": {"at_bats": 20, "hits": 10, "walks": 4},
+    "강백호": {"at_bats": 20, "hits": 8, "walks": 1},
+    "윤동희": {"at_bats": 25, "hits": 8, "walks": 6},
+    "박성한": {"at_bats": 20, "hits": 7, "walks": 4},
+    "안치홍": {"at_bats": 25, "hits": 9, "walks": 7},
+    "김주원": {"at_bats": 25, "hits": 11, "walks": 5},
+    "정수빈": {"at_bats": 20, "hits": 5, "walks": 3},
 }
 GOALS = {
     "안타를 잘 치는 선수": {
         "icon": "⚾",
         "description": "안타를 많이 치는 선수를 영입하고 싶어요.",
         "metric": "타율",
-        "candidate": "김영웅",
     },
     "출루를 잘하는 선수": {
         "icon": "🧤",
         "description": "안타뿐 아니라 볼넷으로도 출루를 잘하는 선수를 영입하고 싶어요.",
         "metric": "출루율",
-        "candidate": "안현민",
     },
 }
 THREE_PLACES = Decimal("0.001")
@@ -59,7 +66,9 @@ def init_state() -> None:
     defaults = {
         "stage": "intro",
         "goal": None,
-        "calculation_correct": {"김영웅": False, "안현민": False},
+        "selected_players": [],
+        "seen_players": [],
+        "calculation_correct": {},
         "calculation_submitted": False,
         "comparison_correct": False,
         "decimal_correct": [False, False, False],
@@ -74,8 +83,55 @@ def init_state() -> None:
             st.session_state[key] = value
 
 
+def select_new_players() -> None:
+    seen_players = list(st.session_state.seen_players)
+    seen_player_set = set(seen_players)
+    current_players = set(st.session_state.selected_players)
+    unseen_players = [player for player in PLAYERS if player not in seen_player_set]
+
+    if len(unseen_players) >= 2:
+        selected_players = random.sample(unseen_players, 2)
+    else:
+        selected_players = list(unseen_players)
+        remaining_players = [
+            player
+            for player in PLAYERS
+            if player not in current_players and player not in selected_players
+        ]
+        selected_players.extend(
+            random.sample(remaining_players, 2 - len(selected_players))
+        )
+
+    st.session_state.selected_players = selected_players
+    st.session_state.seen_players = seen_players + [
+        player for player in selected_players if player not in seen_player_set
+    ]
+    st.session_state.calculation_correct = {}
+    st.session_state.calculation_submitted = False
+    st.session_state.comparison_correct = False
+    st.session_state.decimal_correct = [False, False, False]
+    st.session_state.decimal_submitted = False
+
+    for key in ("comparison_answer", "player_comparison_answer"):
+        if key in st.session_state:
+            del st.session_state[key]
+    for index in range(3):
+        key = f"decimal_answer_{index}"
+        if key in st.session_state:
+            del st.session_state[key]
+    for player in PLAYERS:
+        for metric in ("타율", "출루율"):
+            key = f"answer_{metric}_{player}"
+            if key in st.session_state:
+                del st.session_state[key]
+
+
 def get_metric() -> str:
     return GOALS[st.session_state.goal]["metric"]
+
+
+def get_better_player(players: list[str], metric: str) -> str:
+    return max(players, key=lambda player: rate_for(player, metric))
 
 
 def render_player_card(player: str) -> None:
@@ -167,7 +223,6 @@ def render_goal() -> None:
                   <div class="choice-icon">{detail["icon"]}</div>
                   <h3>{goal}</h3>
                   <p>{detail["description"]}</p>
-                  <div class="metric-tag">활용할 지표: {detail["metric"]}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -179,6 +234,7 @@ def render_goal() -> None:
                 use_container_width=True,
             ):
                 st.session_state.goal = goal
+                select_new_players()
                 st.session_state.stage = "analysis"
                 st.rerun()
 
@@ -187,29 +243,34 @@ def render_analysis() -> None:
     metric = get_metric()
     st.header("2회말 | 선수 기록을 분석하라")
     if metric == "타율":
-        question = "두 선수의 안타 수는 같지만, 누가 안타를 더 잘 치는 선수일까요?"
+        question = "두 선수의 타율을 직접 계산하고, 기록이 의미하는 바를 살펴볼까요?"
         formula = "타율 = 안타 수 ÷ 타수"
         explanation = "타율은 타수 중 안타를 친 비율을 나타내요. 볼넷은 타율 계산 시에는 이용하지 않아요."
     else:
-        question = "안타 수가 같더라도 볼넷을 많이 얻는 선수는 더 많이 출루할 수 있을까요?"
+        question = "두 선수의 안타와 볼넷 기록으로 출루율을 계산해 볼까요?"
         formula = "출루율 = (안타 수 + 볼넷) ÷ (타수 + 볼넷)"
         explanation = "출루율은 안타와 볼넷으로 출루한 비율이에요."
     st.markdown(f'<div class="coach-bubble">“{question}”</div>', unsafe_allow_html=True)
-    st.markdown(f'<div class="formula-box"><strong>{formula}</strong><br>{explanation}</div>', unsafe_allow_html=True)
+    with st.expander("힌트 보기"):
+        st.markdown(
+            f'<div class="formula-box"><strong>{formula}</strong><br>{explanation}</div>',
+            unsafe_allow_html=True,
+        )
+    selected_players = st.session_state.selected_players
     first, second = st.columns(2)
-    with first:
-        render_player_card("김영웅")
-    with second:
-        render_player_card("안현민")
+    for column, player in zip((first, second), selected_players):
+        with column:
+            render_player_card(player)
     st.subheader(f"직접 계산하기 | {metric}")
-    st.caption("각 선수의 계산 결과를 소수로 입력해 보세요. 소수 셋째 자리까지의 값으로 확인합니다. 예: 0.400")
+    st.caption("각 선수의 계산 결과를 소수로 입력해 보세요. 반올림해 소수 셋째자리까지 입력하세요")
     with st.form("calculation_form"):
         cols = st.columns(2)
         answers: dict[str, str] = {}
-        for column, player in zip(cols, PLAYERS):
+        for column, player in zip(cols, selected_players):
             with column:
                 st.markdown(f"**{player} 선수**")
-                st.markdown(f"`{format_ratio(player, metric)} = ?`")
+                with st.expander("힌트 보기"):
+                    st.markdown(f"`{format_ratio(player, metric)} = ?`")
                 answers[player] = st.text_input(
                     f"{player} 선수의 {metric}",
                     key=f"answer_{metric}_{player}",
@@ -234,7 +295,7 @@ def render_analysis() -> None:
         st.session_state.calculation_submitted = True
     if st.session_state.calculation_submitted:
         feedback = st.columns(2)
-        for column, player in zip(feedback, PLAYERS):
+        for column, player in zip(feedback, selected_players):
             with column:
                 if st.session_state.calculation_correct[player]:
                     st.success(
@@ -243,7 +304,10 @@ def render_analysis() -> None:
                     )
                 else:
                     st.warning(f"{player} 선수의 계산을 다시 확인해 보세요.")
-    if all(st.session_state.calculation_correct.values()):
+    if all(
+        st.session_state.calculation_correct.get(player, False)
+        for player in selected_players
+    ):
         st.success("두 선수의 계산을 모두 마쳤어요! 실제 비교에서는 반올림하기 전의 값을 사용합니다.")
         if st.button("계산 결과 비교하기", type="primary", use_container_width=True):
             st.session_state.stage = "compare"
@@ -255,21 +319,22 @@ def render_analysis() -> None:
 def render_compare() -> None:
     metric = get_metric()
     goal = st.session_state.goal
-    candidate = GOALS[goal]["candidate"]
-    other_player = "안현민" if candidate == "김영웅" else "김영웅"
+    selected_players = st.session_state.selected_players
+    candidate = get_better_player(selected_players, metric)
+    other_player = next(player for player in selected_players if player != candidate)
     st.header("3회말 | 기록이 알려주는 답은?")
     st.markdown(
         f'<div class="coach-bubble">“{goal} 목표에 맞춰 생각해 보자. 두 선수 중 {metric}이 더 높은 선수는 누구일까?”</div>',
         unsafe_allow_html=True,
     )
     c1, c2 = st.columns(2)
-    for column, player in zip((c1, c2), PLAYERS):
+    for column, player in zip((c1, c2), selected_players):
         with column:
             st.metric(f"{player} 선수 · {metric}", displayed_rate(rate_for(player, metric)))
     with st.form("player_comparison"):
         answer = st.radio(
             f"두 선수 중 {metric}이 더 높은 선수는 누구일까요?",
-            list(PLAYERS),
+            selected_players,
             horizontal=True,
             key="player_comparison_answer",
         )
@@ -302,29 +367,83 @@ def render_compare() -> None:
             st.rerun()
 
 
-DECIMAL_QUESTIONS = [
-    {
-        "question": "0.400과 0.333 중 어느 수가 더 클까요?",
-        "options": ["0.400", "0.333", "같아요"],
-        "answer": "0.400",
-        "explanation": "소수 첫째 자리와 둘째 자리는 같고, 셋째 자리에서 0이 3보다 크므로 0.400이 더 커요.",
-    },
-    {
-        "question": "0.400과 0.500 중 어느 수가 더 클까요?",
-        "options": ["0.400", "0.500", "같아요"],
-        "answer": "0.500",
-        "explanation": "소수 첫째 자리에서 4와 5를 비교하면 5가 더 크므로 0.500이 더 커요.",
-    },
-    {
-        "question": "0.400과 0.4는 같은 수일까요?",
-        "options": ["0.400이 더 커요", "0.4가 더 커요", "같아요"],
-        "answer": "같아요",
-        "explanation": "소수 끝에 0을 붙이거나 빼도 수의 크기는 바뀌지 않아요. 0.400 = 0.4입니다.",
-    },
-]
+def build_decimal_questions(players: list[str], metric: str) -> list[dict[str, object]]:
+    first_player, second_player = players
+    first_rate = displayed_rate(rate_for(first_player, metric))
+    second_rate = displayed_rate(rate_for(second_player, metric))
+    first_option = f"{first_player}: {first_rate}"
+    second_option = f"{second_player}: {second_rate}"
+    first_value = rate_for(first_player, metric)
+    second_value = rate_for(second_player, metric)
+
+    if first_value > second_value:
+        higher_player, lower_player = first_player, second_player
+    elif second_value > first_value:
+        higher_player, lower_player = second_player, first_player
+    else:
+        higher_player = lower_player = None
+
+    higher_option = (
+        first_option if higher_player == first_player else second_option
+    )
+    lower_option = (
+        first_option if lower_player == first_player else second_option
+    )
+    ordered_options = [
+        f"{lower_option} < {higher_option}",
+        f"{higher_option} < {lower_option}",
+        "두 값이 같아요",
+    ]
+    ordered_answer = (
+        ordered_options[0]
+        if higher_player is not None
+        else ordered_options[2]
+    )
+
+    shortened_rate = first_rate.rstrip("0").rstrip(".")
+    return [
+        {
+            "question": f"두 선수 중 {metric}이 더 높은 선수는 누구일까요?",
+            "options": [first_option, second_option, "두 값이 같아요"],
+            "answer": higher_option if higher_player is not None else "두 값이 같아요",
+            "explanation": (
+                f"{higher_option}이 {lower_option}보다 크므로 "
+                f"{higher_player} 선수의 {metric}이 더 높아요."
+                if higher_player is not None
+                else f"두 선수의 {metric}은 {first_rate}로 같아요."
+            ),
+        },
+        {
+            "question": f"두 선수의 {metric}을 작은 수부터 바르게 나열한 것은?",
+            "options": ordered_options,
+            "answer": ordered_answer,
+            "explanation": (
+                f"{lower_option}이 더 작고 {higher_option}이 더 커요."
+                if higher_player is not None
+                else f"두 선수의 {metric}은 {first_rate}로 같아요."
+            ),
+        },
+        {
+            "question": f"{first_rate}와 {shortened_rate}는 같은 수일까요?",
+            "options": [
+                f"첫 번째 수({first_rate})가 더 커요",
+                f"끝의 0을 뺀 수({shortened_rate})가 더 커요",
+                "같아요",
+            ],
+            "answer": "같아요",
+            "explanation": (
+                f"소수 끝의 0은 수의 크기를 바꾸지 않아요. "
+                f"{first_rate} = {shortened_rate}입니다."
+            ),
+        },
+    ]
 
 
 def render_decimals() -> None:
+    questions = build_decimal_questions(
+        st.session_state.selected_players,
+        get_metric(),
+    )
     st.header("4회말 | 소수의 크기를 비교하라")
     st.markdown(
         '<div class="coach-bubble">“기록을 읽을 때는 소수의 자릿값을 살펴보자. 세 문제를 모두 풀어야 다음 작전으로 갈 수 있어!”</div>',
@@ -332,7 +451,7 @@ def render_decimals() -> None:
     )
     with st.form("decimal_comparisons"):
         answers = []
-        for index, item in enumerate(DECIMAL_QUESTIONS):
+        for index, item in enumerate(questions):
             st.markdown(f"**미션 {index + 1}. {item['question']}**")
             answers.append(
                 st.radio(
@@ -347,11 +466,11 @@ def render_decimals() -> None:
     if submitted:
         st.session_state.decimal_correct = [
             answer == item["answer"]
-            for answer, item in zip(answers, DECIMAL_QUESTIONS)
+            for answer, item in zip(answers, questions)
         ]
         st.session_state.decimal_submitted = True
     if st.session_state.decimal_submitted:
-        for index, item in enumerate(DECIMAL_QUESTIONS):
+        for index, item in enumerate(questions):
             if st.session_state.decimal_correct[index]:
                 st.success(f"미션 {index + 1} 정답! {item['explanation']}")
             else:
@@ -368,7 +487,7 @@ def render_decimals() -> None:
 
 def render_signing() -> None:
     goal = st.session_state.goal
-    candidate = GOALS[goal]["candidate"]
+    candidate = get_better_player(st.session_state.selected_players, get_metric())
     st.header("5회말 | 첫 영입 후보 등록")
     st.markdown(
         f'<div class="coach-bubble">“우리 팀 목표가 {goal}이야. 분석 결과에 따라 {candidate} 선수를 첫 영입 후보로 등록할까?”</div>',
@@ -387,12 +506,14 @@ def render_signing() -> None:
             st.session_state.stage = "final_pick"
             st.rerun()
     with right:
-        if st.button("🔎 다시 생각하기", use_container_width=True):
+        if st.button("🔎 다른 선수 살펴보기", use_container_width=True):
+            select_new_players()
             st.session_state.stage = "analysis"
             st.rerun()
 
 
 def render_final_pick() -> None:
+    available_players = st.session_state.seen_players
     st.header("9회말 | 최종 영입 결정을 내려라")
     st.markdown(
         f'<div class="coach-bubble">“첫 후보는 {st.session_state.recruited_candidate} 선수로 등록했어. '
@@ -400,8 +521,24 @@ def render_final_pick() -> None:
         unsafe_allow_html=True,
     )
     st.info("어떤 선수가 무조건 더 뛰어난 것은 아니에요. 우리 팀이 중요하게 생각하는 능력과 선택 이유를 함께 적어 주세요.")
+    st.caption("앞 단계에서 살펴본 선수들의 기록입니다.")
+    st.table(
+        [
+            {
+                "선수": player,
+                "타율": displayed_rate(rate_for(player, "타율")),
+                "출루율": displayed_rate(rate_for(player, "출루율")),
+            }
+            for player in available_players
+        ]
+    )
     with st.form("final_report_form"):
-        player = st.radio("최종 영입 선수", list(PLAYERS), horizontal=True, key="final_player_choice")
+        player = st.radio(
+            "최종 영입 선수",
+            available_players,
+            horizontal=True,
+            key="final_player_choice",
+        )
         metric = st.radio("활용한 통계 지표", ["타율", "출루율"], horizontal=True, key="final_metric_choice")
         st.markdown("**선수를 선택한 이유**")
         st.caption("예: 우리 팀에는 안타를 더 많이 치는 능력이 필요하다. 따라서 타율이 더 높은 선수를 선택했다.")
@@ -536,7 +673,7 @@ st.markdown(
     .hero-card blockquote {background:#f0f8f2;border-left:5px solid #39a866;padding:14px 18px;margin:18px 0;font-weight:700}
     .hero-last {color:#12653b;font-weight:800}
     .coach-bubble {position:relative;background:#eaf4ff;border:1px solid #c7def5;border-radius:18px;padding:17px 20px;margin:12px 0 20px;color:#204e76;font-weight:700}
-    .choice-card {padding:24px;min-height:220px;margin:8px 0 12px}
+    .choice-card {box-sizing:border-box;height:220px;padding:24px;margin:8px 0 12px}
     .choice-icon {font-size:2.4rem}
     .metric-tag {display:inline-block;background:#eaf5ed;color:#17683b;padding:7px 12px;border-radius:99px;font-weight:700}
     .player-card {padding:20px;margin:6px 0 14px;border-bottom:5px solid #42a76b}
@@ -578,3 +715,18 @@ page_renderers = {
     "report": render_report,
 }
 page_renderers[st.session_state.stage]()
+
+stage_order = [
+    "intro",
+    "goal",
+    "analysis",
+    "compare",
+    "decimals",
+    "signing",
+    "final_pick",
+    "report",
+]
+current_index = stage_order.index(st.session_state.stage)
+if current_index > 0 and st.button("← 이전 단계로 돌아가기", use_container_width=True):
+    st.session_state.stage = stage_order[current_index - 1]
+    st.rerun()
