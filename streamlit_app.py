@@ -71,7 +71,7 @@ def init_state() -> None:
         "calculation_correct": {},
         "calculation_submitted": False,
         "comparison_correct": False,
-        "decimal_correct": [False, False, False],
+        "decimal_correct": [False, False],
         "decimal_submitted": False,
         "recruited_candidate": None,
         "final_player": None,
@@ -109,13 +109,13 @@ def select_new_players() -> None:
     st.session_state.calculation_correct = {}
     st.session_state.calculation_submitted = False
     st.session_state.comparison_correct = False
-    st.session_state.decimal_correct = [False, False, False]
+    st.session_state.decimal_correct = [False, False]
     st.session_state.decimal_submitted = False
 
     for key in ("comparison_answer", "player_comparison_answer"):
         if key in st.session_state:
             del st.session_state[key]
-    for index in range(3):
+    for index in range(2):
         key = f"decimal_answer_{index}"
         if key in st.session_state:
             del st.session_state[key]
@@ -153,7 +153,7 @@ def render_player_card(player: str) -> None:
 
 def render_header() -> None:
     st.markdown(
-        '<div class="top-ball">⚾ 2026 DREAM LEAGUE · 우리 구단 문제 해결단</div>',
+        '<div class="top-ball">⚾ Cheongju Teachers League · 우리 구단 문제 해결단</div>',
         unsafe_allow_html=True,
     )
     st.title("위기의 구단! 우리 팀의 약점을 보완하라!")
@@ -165,9 +165,11 @@ def render_header() -> None:
         "decimals",
         "signing",
         "final_pick",
+        "report_writing",
         "report",
+        "download",
     ]
-    stage_labels = ["작전 회의", "영입 목표", "기록 분석", "선수 비교", "소수 미션", "후보 등록", "최종 선택", "보고서"]
+    stage_labels = ["작전 회의", "영입 목표", "기록 분석", "선수 비교", "소수 미션", "후보 등록", "최종 선택", "보고서 작성", "최종 보고서", "다운로드"]
     current_index = stage_order.index(st.session_state.stage)
     if st.session_state.stage != "intro":
         steps = "　›　".join(
@@ -219,7 +221,7 @@ def render_goal() -> None:
             detail = GOALS[goal]
             st.markdown(
                 f"""
-                <div class="choice-card">
+                <div class="choice-card{' glove-choice' if detail['icon'] == '🧤' else ''}">
                   <div class="choice-icon">{detail["icon"]}</div>
                   <h3>{goal}</h3>
                   <p>{detail["description"]}</p>
@@ -308,7 +310,6 @@ def render_analysis() -> None:
         st.session_state.calculation_correct.get(player, False)
         for player in selected_players
     ):
-        st.success("두 선수의 계산을 모두 마쳤어요! 실제 비교에서는 반올림하기 전의 값을 사용합니다.")
         if st.button("계산 결과 비교하기", type="primary", use_container_width=True):
             st.session_state.stage = "compare"
             st.rerun()
@@ -400,7 +401,6 @@ def build_decimal_questions(players: list[str], metric: str) -> list[dict[str, o
         else ordered_options[2]
     )
 
-    shortened_rate = first_rate.rstrip("0").rstrip(".")
     return [
         {
             "question": f"두 선수 중 {metric}이 더 높은 선수는 누구일까요?",
@@ -423,19 +423,6 @@ def build_decimal_questions(players: list[str], metric: str) -> list[dict[str, o
                 else f"두 선수의 {metric}은 {first_rate}로 같아요."
             ),
         },
-        {
-            "question": f"{first_rate}와 {shortened_rate}는 같은 수일까요?",
-            "options": [
-                f"첫 번째 수({first_rate})가 더 커요",
-                f"끝의 0을 뺀 수({shortened_rate})가 더 커요",
-                "같아요",
-            ],
-            "answer": "같아요",
-            "explanation": (
-                f"소수 끝의 0은 수의 크기를 바꾸지 않아요. "
-                f"{first_rate} = {shortened_rate}입니다."
-            ),
-        },
     ]
 
 
@@ -446,7 +433,7 @@ def render_decimals() -> None:
     )
     st.header("4회 | 소수의 크기를 비교하라")
     st.markdown(
-        '<div class="coach-bubble">“기록을 읽을 때는 소수의 자릿값을 살펴보자. 세 문제를 모두 풀어야 다음 작전으로 갈 수 있어!”</div>',
+        '<div class="coach-bubble">“기록을 읽을 때는 소수의 자릿값을 살펴보자. 두 문제를 모두 풀어야 다음 작전으로 갈 수 있어!”</div>',
         unsafe_allow_html=True,
     )
     with st.form("decimal_comparisons"):
@@ -470,16 +457,28 @@ def render_decimals() -> None:
         ]
         st.session_state.decimal_submitted = True
     if st.session_state.decimal_submitted:
+        result_lines = []
         for index, item in enumerate(questions):
             if st.session_state.decimal_correct[index]:
-                st.success(f"미션 {index + 1} 정답! {item['explanation']}")
-            else:
-                st.warning(
-                    f"미션 {index + 1}을 다시 생각해 보세요. 정답은 **{item['answer']}**예요. "
-                    f"{item['explanation']}"
+                result_lines.append(
+                    f'<p class="mission-result-correct">미션 {index + 1} 정답! '
+                    f'{escape(item["explanation"])}</p>'
                 )
+            else:
+                result_lines.append(
+                    f'<p class="mission-result-retry">미션 {index + 1}을 다시 생각해 보세요. '
+                    f'정답은 <strong>{escape(item["answer"])}</strong>예요. '
+                    f'{escape(item["explanation"])}</p>'
+                )
+        if all(st.session_state.decimal_correct):
+            result_lines.append(
+                '<p class="mission-result-complete">소수 비교 미션을 모두 해결했어요!</p>'
+            )
+        st.markdown(
+            f'<div class="mission-results">{"".join(result_lines)}</div>',
+            unsafe_allow_html=True,
+        )
     if all(st.session_state.decimal_correct):
-        st.success("소수 비교 미션을 모두 해결했어요!")
         if st.button("영입 후보 등록하기", type="primary", use_container_width=True):
             st.session_state.stage = "signing"
             st.rerun()
@@ -514,13 +513,13 @@ def render_signing() -> None:
 
 def render_final_pick() -> None:
     available_players = st.session_state.seen_players
-    st.header("9회 | 최종 영입 결정을 내려라")
+    st.header("6회 | 최종 영입 결정을 내려라")
     st.markdown(
         f'<div class="coach-bubble">“첫 후보는 {st.session_state.recruited_candidate} 선수로 등록했어. '
         "하지만 마지막 선택은 기록과 우리 팀의 필요를 다시 생각해서 결정해 보자!”</div>",
         unsafe_allow_html=True,
     )
-    st.info("어떤 선수가 무조건 더 뛰어난 것은 아니에요. 우리 팀이 중요하게 생각하는 능력과 선택 이유를 함께 적어 주세요.")
+    st.info("어떤 선수가 무조건 더 뛰어난 것은 아니에요. 우리 팀이 중요하게 생각하는 능력을 기준으로 최종 영입 선수를 선택해 주세요.")
     st.caption("앞 단계에서 살펴본 선수들의 기록입니다.")
     st.table(
         [
@@ -532,7 +531,7 @@ def render_final_pick() -> None:
             for player in available_players
         ]
     )
-    with st.form("final_report_form"):
+    with st.form("final_pick_form"):
         player = st.radio(
             "최종 영입 선수",
             available_players,
@@ -540,9 +539,30 @@ def render_final_pick() -> None:
             key="final_player_choice",
         )
         metric = st.radio("활용한 통계 지표", ["타율", "출루율"], horizontal=True, key="final_metric_choice")
-        st.markdown("**선수를 선택한 이유**")
-        st.caption("예: 우리 팀에는 안타를 더 많이 치는 능력이 필요하다. 따라서 타율이 더 높은 선수를 선택했다.")
-        st.caption("예: 우리 팀에는 다양한 방법으로 출루하는 능력이 필요하다. 따라서 출루율이 더 높은 선수를 선택했다.")
+        submitted = st.form_submit_button("최종 영입 결정하기", type="primary", use_container_width=True)
+    if submitted:
+        st.session_state.final_player = player
+        st.session_state.final_metric = metric
+        st.session_state.stage = "report_writing"
+        st.rerun()
+
+
+def render_report_writing() -> None:
+    player = st.session_state.final_player
+    metric = st.session_state.final_metric
+    st.header("7회 | 영입 보고서를 작성하라")
+    st.markdown(
+        f'<div class="coach-bubble">최종 선택한 {player} 선수의 기록을 근거로 영입 이유를 작성해 보세요.</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"선택한 지표는 **{metric}**이고, {player} 선수의 {metric}은 "
+        f"**{displayed_rate(rate_for(player, metric))}**입니다."
+    )
+    st.markdown("**선수를 선택한 이유**")
+    st.caption("예: 우리 팀에는 안타를 더 많이 치는 능력이 필요하다. 따라서 타율이 더 높은 선수를 선택했다.")
+    st.caption("예: 우리 팀에는 다양한 방법으로 출루하는 능력이 필요하다. 따라서 출루율이 더 높은 선수를 선택했다.")
+    with st.form("report_reason_form"):
         reason = st.text_area(
             "영입 이유",
             placeholder="우리 팀에 어떤 능력이 필요한지, 선택한 지표와 선수 기록을 근거로 작성해 보세요.",
@@ -555,8 +575,6 @@ def render_final_pick() -> None:
         if not reason.strip():
             st.error("선택 이유를 작성해 주세요. 기록을 근거로 생각을 정리해 봅시다.")
         else:
-            st.session_state.final_player = player
-            st.session_state.final_metric = metric
             st.session_state.reason = reason.strip()
             st.session_state.stage = "report"
             st.rerun()
@@ -575,13 +593,15 @@ def report_html() -> str:
     return f"""<!doctype html>
 <html lang="ko"><meta charset="utf-8"><title>우리 구단 최종 영입 보고서</title>
 <style>
-body{{font-family:Arial,sans-serif;color:#173b2c;max-width:900px;margin:40px auto;padding:24px;line-height:1.7}}
-header{{border-bottom:5px solid #16834b;padding-bottom:16px}}h1{{color:#12653b}}
-table{{border-collapse:collapse;width:100%;margin:18px 0}}th,td{{border:1px solid #bdd4c5;padding:10px;text-align:center}}
-th{{background:#e8f5ec}}.reason{{white-space:pre-wrap;background:#f3f8f4;padding:18px;border-left:5px solid #16834b}}
-footer{{margin-top:32px;background:#e8f5ec;padding:18px;text-align:center;font-weight:bold}}
+@import url('https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@400;600;700;800&display=swap');
+body{{font-family:'Nunito','Jua','Malgun Gothic',sans-serif;color:#000;background:#fff;max-width:900px;margin:40px auto;padding:24px;line-height:1.7}}
+header{{border-bottom:5px solid #d73835;padding-bottom:16px}}h1,h2{{color:#174465}}
+table{{border-collapse:collapse;width:100%;margin:18px 0;background:#fffcf7;border-radius:12px;overflow:hidden}}th,td{{border:1px solid #e6e6e6;padding:10px;text-align:center}}
+th{{background:#174465;color:#fff}}.reason{{white-space:pre-wrap;background:#fffcf7;padding:18px;border-left:5px solid #b57a53;border-radius:0 12px 12px 0}}
+footer{{margin-top:32px;background:#174465;border:2px solid #174465;border-radius:16px;padding:18px;text-align:center;font-weight:bold;color:#fff}}
+button{{background:#46862c;border:1px solid #46862c;border-radius:10px;color:#fff;padding:10px 16px;font:inherit}}
 @media print{{body{{margin:0 auto}}button{{display:none}}}}
-</style><body><header><p>⚾ 2026 DREAM LEAGUE · 공식 문서</p>
+</style><body><header><p>⚾ Cheongju Teachers League · 공식 문서</p>
 <h1>우리 구단 최종 영입 보고서</h1></header>
 <p><b>선택한 선수 유형:</b> {escape(st.session_state.goal)}</p>
 <p><b>처음에 선택한 영입 목표:</b> {escape(GOALS[st.session_state.goal]['description'])}</p>
@@ -598,8 +618,8 @@ footer{{margin-top:32px;background:#e8f5ec;padding:18px;text-align:center;font-w
 
 def render_report() -> None:
     st.markdown(
-        '<div class="report-heading"><span>⚾ 2026 DREAM LEAGUE · 공식 문서</span>'
-        "<h1>우리 구단 최종 영입 보고서</h1></div>",
+        '<div class="report-heading"><span>⚾ Cheongju Teachers League · 공식 문서</span>'
+        "<h1>8회 | 우리 구단 최종 영입 보고서</h1></div>",
         unsafe_allow_html=True,
     )
     st.markdown(
@@ -641,6 +661,13 @@ def render_report() -> None:
         '<div class="victory">🏆 축하합니다! 여러분의 판단으로 우리 구단의 약점을 보완할 수 있게 되었습니다! 🏆</div>',
         unsafe_allow_html=True,
     )
+    if st.button("다음 단계: 보고서 다운로드", type="primary", use_container_width=True):
+        st.session_state.stage = "download"
+        st.rerun()
+
+
+def render_download() -> None:
+    st.header("9회 | 최종 영입 보고서 다운로드")
     st.download_button(
         "📄 인쇄용 보고서 HTML 다운로드",
         data=report_html(),
@@ -659,37 +686,56 @@ def render_report() -> None:
 st.markdown(
     """
     <style>
-    .stApp {background: linear-gradient(180deg,#f3fbf5 0%,#ffffff 46%,#f2f8ff 100%); color:#173b2c}
-    .block-container {max-width: 1050px; padding-top: 1.4rem; padding-bottom: 3rem}
-    h1 {color:#11643b; letter-spacing:-.04em}
-    h2,h3 {color:#185b3a}
-    .top-ball {color:#24714a;font-weight:800;letter-spacing:.08em;font-size:.86rem}
-    .step-strip {background:#e7f4eb;border-radius:14px;padding:12px 16px;margin:10px 0;color:#315d43;font-size:.88rem}
-    .goal-banner {background:#eaf3ff;border:1px solid #c9def6;border-radius:12px;padding:12px 16px;color:#234d76;font-weight:700}
-    .hero-card,.choice-card,.player-card {background:#fff;border:1px solid #d5e8d9;border-radius:20px;box-shadow:0 8px 24px #184d2a12}
-    .hero-card {padding:clamp(20px,5vw,42px);border-top:8px solid #25a45c;margin:12px 0 20px}
+    @import url('https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@400;600;700;800&display=swap');
+    :root {--paper:#fffcf7;--navy:#174465;--glove:#b57a53;--button:#46862c;--red:#d73835;--ink:#000;--line:#e6e6e6}
+    body,.stApp,.stApp input,.stApp textarea,.stApp select {font-family:'Nunito','Jua','Malgun Gothic',sans-serif;color:var(--ink)}
+    html,body,[data-testid="stAppViewContainer"],.stApp {background:#fff;color:var(--ink)}
+    .block-container {max-width:1050px;padding-top:1.4rem;padding-bottom:3rem}
+    h1,h2,h3 {font-family:'Jua','Nunito','Malgun Gothic',sans-serif;color:var(--navy);letter-spacing:-.025em}
+    h1 {letter-spacing:-.035em}
+    .top-ball {display:inline-block;background:var(--navy);color:#fff;font-weight:800;letter-spacing:.06em;font-size:.86rem;border-radius:999px;padding:7px 14px}
+    .step-strip {background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:10px 0;color:var(--navy);font-size:.88rem}
+    .goal-banner {background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 16px;color:var(--navy);font-weight:700}
+    .goal-banner::before {content:"⚾ ";color:var(--glove)}
+    .hero-card,.choice-card,.player-card {background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 24px #17446512}
+    .hero-card {padding:clamp(20px,5vw,42px);border-top:8px solid var(--red);margin:12px 0 20px}
     .hero-card h2 {margin-top:12px}
     .hero-card p {font-size:1.05rem;line-height:1.8}
-    .hero-label {color:#c25b32;font-weight:800}
-    .hero-card blockquote {background:#f0f8f2;border-left:5px solid #39a866;padding:14px 18px;margin:18px 0;font-weight:700}
-    .hero-last {color:#12653b;font-weight:800}
-    .coach-bubble {position:relative;background:#eaf4ff;border:1px solid #c7def5;border-radius:18px;padding:17px 20px;margin:12px 0 20px;color:#204e76;font-weight:700}
-    .choice-card {box-sizing:border-box;height:220px;padding:24px;margin:8px 0 12px}
+    .hero-label {color:var(--red);font-weight:800}
+    .hero-card blockquote {background:var(--paper);border-left:5px solid var(--glove);border-radius:0 12px 12px 0;padding:14px 18px;margin:18px 0;color:var(--ink);font-weight:700}
+    .hero-last {color:var(--navy);font-weight:800}
+    .coach-bubble {position:relative;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:17px 3rem 17px 20px;margin:12px 0 20px;color:var(--navy);font-weight:700}
+    .coach-bubble::after {content:"⚾";position:absolute;right:16px;top:10px;font-size:1.1rem;opacity:.72}
+    .choice-card {box-sizing:border-box;height:220px;padding:24px;margin:8px 0 12px;border-bottom:5px solid var(--button)}
+    .glove-choice {border-bottom-color:var(--glove)}
+    .glove-choice h3 {color:var(--ink)}
     .choice-icon {font-size:2.4rem}
-    .metric-tag {display:inline-block;background:#eaf5ed;color:#17683b;padding:7px 12px;border-radius:99px;font-weight:700}
-    .player-card {padding:20px;margin:6px 0 14px;border-bottom:5px solid #42a76b}
-    .player-name {font-size:1.3rem;font-weight:800;color:#155d37;margin-bottom:14px}
+    .metric-tag {display:inline-block;background:var(--paper);color:var(--navy);padding:7px 12px;border-radius:99px;font-weight:700}
+    .player-card {padding:20px;margin:6px 0 14px;border-bottom:5px solid var(--button)}
+    .player-name {font-size:1.3rem;font-weight:800;color:var(--navy);margin-bottom:14px}
     .record-grid {display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-    .record-grid div {background:#f3f8f4;border-radius:12px;padding:12px;text-align:center}
-    .record-grid span {display:block;color:#567263;font-size:.88rem}
-    .record-grid strong {display:block;font-size:1.45rem;color:#194b31}
-    .formula-box,.learning-note,.reason-card {background:#f0f7f2;border:1px solid #d3e8d8;border-radius:14px;padding:17px 20px;margin:14px 0}
-    .formula-box strong {font-size:1.15rem;color:#135f38}
-    .report-heading {border-bottom:5px solid #16834b;padding:12px 6px 4px;margin-bottom:18px}
-    .report-heading span {color:#43815a;font-weight:700}
+    .record-grid div {background:var(--paper);border-radius:12px;padding:12px;text-align:center}
+    .record-grid span {display:block;color:#000;font-size:.88rem}
+    .record-grid strong {display:block;font-size:1.45rem;color:var(--navy)}
+    .formula-box,.learning-note,.reason-card {background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:17px 20px;margin:14px 0}
+    .formula-box strong {font-size:1.15rem;color:var(--navy)}
+    .mission-results {background:var(--paper);border:1px solid var(--line);border-left:5px solid var(--button);border-radius:14px;padding:8px 18px;margin:14px 0;color:var(--ink);line-height:1.7}
+    .mission-results p {margin:10px 0}
+    .mission-result-correct,.mission-result-complete {color:var(--ink)}
+    .mission-result-retry {color:var(--red)}
+    .mission-result-complete {font-weight:800;border-top:1px solid var(--line);padding-top:10px}
+    .report-heading {border-bottom:5px solid var(--red);padding:12px 6px 4px;margin-bottom:18px}
+    .report-heading span {color:var(--navy);font-weight:700}
     .reason-card {white-space:pre-wrap;font-size:1.04rem;line-height:1.8}
-    .victory {background:linear-gradient(100deg,#e7f6eb,#fff6d8);border:2px solid #86c596;border-radius:18px;padding:22px;text-align:center;font-size:1.2rem;font-weight:900;color:#145d35;margin:22px 0}
-    div.stButton > button,div.stFormSubmitButton > button {min-height:3rem;border-radius:12px;font-weight:750}
+    .victory {background:var(--paper);border:2px solid var(--red);border-radius:18px;padding:22px;text-align:center;font-size:1.2rem;font-weight:900;color:var(--navy);margin:22px 0}
+    div[data-testid="stProgress"] > div > div {background-color:var(--button)}
+    .stApp input,.stApp textarea,.stApp [data-baseweb="select"] > div {background-color:var(--paper);border-color:var(--line);color:var(--ink)}
+    div.stButton > button,div.stFormSubmitButton > button {min-height:3rem;border-radius:12px;font-weight:750;border:1px solid var(--button);background:var(--button);color:#fff;transition:background-color .15s ease,transform .15s ease}
+    div.stButton > button:hover,div.stFormSubmitButton > button:hover {background:var(--button);border-color:var(--button);color:#fff;transform:translateY(-1px)}
+    div.stButton > button:focus,div.stFormSubmitButton > button:focus {box-shadow:0 0 0 .2rem #46862c40}
+    .stApp .st-key-back_stage div.stButton > button {background:#dcebd7;border-color:#a8c99a;color:var(--navy)}
+    .stApp .st-key-back_stage div.stButton > button:hover {background:#c9e0c1;border-color:#a8c99a;color:var(--navy)}
+    .stApp .st-key-back_stage div.stButton > button:focus {box-shadow:0 0 0 .2rem #a8c99a66}
     @media (max-width:640px) {
       .block-container {padding-left:1rem;padding-right:1rem}
       .step-strip {font-size:.76rem;line-height:1.8}
@@ -713,7 +759,9 @@ page_renderers = {
     "decimals": render_decimals,
     "signing": render_signing,
     "final_pick": render_final_pick,
+    "report_writing": render_report_writing,
     "report": render_report,
+    "download": render_download,
 }
 page_renderers[st.session_state.stage]()
 
@@ -725,9 +773,15 @@ stage_order = [
     "decimals",
     "signing",
     "final_pick",
+    "report_writing",
     "report",
+    "download",
 ]
 current_index = stage_order.index(st.session_state.stage)
-if current_index > 0 and st.button("← 이전 단계로 돌아가기", use_container_width=True):
+if current_index > 0 and st.button(
+    "← 이전 단계로 돌아가기",
+    use_container_width=True,
+    key="back_stage",
+):
     st.session_state.stage = stage_order[current_index - 1]
     st.rerun()
