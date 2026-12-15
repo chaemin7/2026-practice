@@ -690,10 +690,10 @@ st.markdown(
     :root {--paper:#fffcf7;--navy:#174465;--glove:#b57a53;--button:#46862c;--red:#d73835;--ink:#000;--line:#e6e6e6}
     body,.stApp,.stApp input,.stApp textarea,.stApp select {font-family:'Nunito','Jua','Malgun Gothic',sans-serif;color:var(--ink)}
     html,body,[data-testid="stAppViewContainer"],.stApp {background:#fff;color:var(--ink)}
-    .block-container {max-width:1050px;padding-top:1.4rem;padding-bottom:3rem}
+    .block-container {max-width:1050px;padding-top:3rem;padding-bottom:3rem}
     h1,h2,h3 {font-family:'Jua','Nunito','Malgun Gothic',sans-serif;color:var(--navy);letter-spacing:-.025em}
     h1 {letter-spacing:-.035em}
-    .top-ball {display:inline-block;background:var(--navy);color:#fff;font-weight:800;letter-spacing:.06em;font-size:.86rem;border-radius:999px;padding:7px 14px}
+    .top-ball {display:inline-flex;align-items:center;box-sizing:border-box;min-height:2.6rem;overflow:visible;vertical-align:middle;background:var(--navy);color:#fff;font-weight:800;letter-spacing:.06em;font-size:.86rem;line-height:1.7;border-radius:999px;padding:.65rem 1rem;margin:.5rem 0 .3rem}
     .step-strip {background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:10px 0;color:var(--navy);font-size:.88rem}
     .goal-banner {background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 16px;color:var(--navy);font-weight:700}
     .goal-banner::before {content:"⚾ ";color:var(--glove)}
