@@ -191,7 +191,7 @@ def render_intro() -> None:
         <div class="hero-card">
           <div class="hero-label">⚠️ 감독님의 긴급 작전 지시</div>
           <h2>큰일 났어요! 우리 구단이 위기에 빠졌습니다!</h2>
-          <p>최근 우리 팀은 득점 기회를 많이 놓치고 있습니다. 안타를 잘 치는 선수도 부족하고, 볼넷을 얻어 출루하는 선수도 많지 않습니다.</p>
+          <p>최근 우리 팀은 득점 기회를 많이 놓치고 있습니다. 안타를 잘 치는 선수도 부족하고, 출루하는 선수도 많지 않습니다.</p>
           <p>다음 시즌 우승을 위해서는 우리 팀에 꼭 필요한 새로운 타자를 영입해야 합니다.</p>
           <p>감독님은 여러분에게 특별한 임무를 맡겼습니다.</p>
           <blockquote>“우리 팀의 약점을 파악하고, 그 약점을 보완할 선수를 찾아라! 단순히 기록이 높은 선수가 아니라 우리 팀에 정말 필요한 선수를 선택해야 한다!”</blockquote>
@@ -208,7 +208,7 @@ def render_intro() -> None:
 
 
 def render_goal() -> None:
-    st.header("1회말 | 우리 팀에 필요한 선수는?")
+    st.header("1회 | 우리 팀에 필요한 선수는?")
     st.markdown(
         '<div class="coach-bubble">“먼저 우리 팀을 어떤 능력으로 강하게 만들지 작전 목표를 정해 보자!”</div>',
         unsafe_allow_html=True,
@@ -241,7 +241,7 @@ def render_goal() -> None:
 
 def render_analysis() -> None:
     metric = get_metric()
-    st.header("2회말 | 선수 기록을 분석하라")
+    st.header("2회 | 선수 기록을 분석하라")
     if metric == "타율":
         question = "두 선수의 타율을 직접 계산하고, 기록이 의미하는 바를 살펴볼까요?"
         formula = "타율 = 안타 수 ÷ 타수"
@@ -322,7 +322,7 @@ def render_compare() -> None:
     selected_players = st.session_state.selected_players
     candidate = get_better_player(selected_players, metric)
     other_player = next(player for player in selected_players if player != candidate)
-    st.header("3회말 | 기록이 알려주는 답은?")
+    st.header("3회 | 기록이 알려주는 답은?")
     st.markdown(
         f'<div class="coach-bubble">“{goal} 목표에 맞춰 생각해 보자. 두 선수 중 {metric}이 더 높은 선수는 누구일까?”</div>',
         unsafe_allow_html=True,
@@ -444,7 +444,7 @@ def render_decimals() -> None:
         st.session_state.selected_players,
         get_metric(),
     )
-    st.header("4회말 | 소수의 크기를 비교하라")
+    st.header("4회 | 소수의 크기를 비교하라")
     st.markdown(
         '<div class="coach-bubble">“기록을 읽을 때는 소수의 자릿값을 살펴보자. 세 문제를 모두 풀어야 다음 작전으로 갈 수 있어!”</div>',
         unsafe_allow_html=True,
@@ -488,7 +488,7 @@ def render_decimals() -> None:
 def render_signing() -> None:
     goal = st.session_state.goal
     candidate = get_better_player(st.session_state.selected_players, get_metric())
-    st.header("5회말 | 첫 영입 후보 등록")
+    st.header("5회 | 첫 영입 후보 등록")
     st.markdown(
         f'<div class="coach-bubble">“우리 팀 목표가 {goal}이야. 분석 결과에 따라 {candidate} 선수를 첫 영입 후보로 등록할까?”</div>',
         unsafe_allow_html=True,
@@ -514,7 +514,7 @@ def render_signing() -> None:
 
 def render_final_pick() -> None:
     available_players = st.session_state.seen_players
-    st.header("9회말 | 최종 영입 결정을 내려라")
+    st.header("9회 | 최종 영입 결정을 내려라")
     st.markdown(
         f'<div class="coach-bubble">“첫 후보는 {st.session_state.recruited_candidate} 선수로 등록했어. '
         "하지만 마지막 선택은 기록과 우리 팀의 필요를 다시 생각해서 결정해 보자!”</div>",
@@ -570,7 +570,7 @@ def report_html() -> str:
         f"<td>{PLAYERS[name]['hits']}</td><td>{PLAYERS[name]['walks']}</td>"
         f"<td>{displayed_rate(rate_for(name, '타율'))}</td>"
         f"<td>{displayed_rate(rate_for(name, '출루율'))}</td></tr>"
-        for name in PLAYERS
+        for name in st.session_state.seen_players
     )
     return f"""<!doctype html>
 <html lang="ko"><meta charset="utf-8"><title>우리 구단 최종 영입 보고서</title>
@@ -609,7 +609,8 @@ def render_report() -> None:
     )
     st.subheader("선수 기록 및 계산 결과")
     table_rows = []
-    for name, record in PLAYERS.items():
+    for name in st.session_state.seen_players:
+        record = PLAYERS[name]
         table_rows.append(
             {
                 "선수": name,
