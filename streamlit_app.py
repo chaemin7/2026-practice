@@ -19,7 +19,7 @@ PLAYERS = {
     "강백호": {"at_bats": 20, "hits": 8, "walks": 1},
     "윤동희": {"at_bats": 25, "hits": 8, "walks": 6},
     "박성한": {"at_bats": 20, "hits": 7, "walks": 4},
-    "안치홍": {"at_bats": 25, "hits": 9, "walks": 7},
+    "안치홍": {"at_bats": 25, "hits": 9, "walks": 6},
     "김주원": {"at_bats": 25, "hits": 11, "walks": 5},
     "정수빈": {"at_bats": 20, "hits": 5, "walks": 3},
 }
@@ -77,6 +77,7 @@ def init_state() -> None:
         "final_player": None,
         "final_metric": None,
         "reason": "",
+        "manager_name": "",
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -204,7 +205,18 @@ def render_intro() -> None:
         unsafe_allow_html=True,
     )
     st.info("기록을 직접 계산하고 비교해 우리 팀에 필요한 능력을 찾아보세요!")
-    if st.button("⚾ 게임 시작하기", type="primary", use_container_width=True):
+    manager_name = st.text_input(
+        "우리 구단의 해결사",
+        placeholder="이름을 입력해 주세요",
+        key="manager_name_input",
+    )
+    if st.button(
+        "⚾ 게임 시작하기",
+        type="primary",
+        use_container_width=True,
+        disabled=not manager_name.strip(),
+    ):
+        st.session_state.manager_name = manager_name.strip()
         st.session_state.stage = "goal"
         st.rerun()
 
@@ -606,13 +618,14 @@ button{{background:#46862c;border:1px solid #46862c;border-radius:10px;color:#ff
 <p><b>선택한 선수 유형:</b> {escape(st.session_state.goal)}</p>
 <p><b>처음에 선택한 영입 목표:</b> {escape(GOALS[st.session_state.goal]['description'])}</p>
 <p><b>첫 영입 후보 등록:</b> {escape(st.session_state.recruited_candidate or '')}</p>
+<p><b>우리 구단을 위기에서 구해낸 해결사:</b> {escape(st.session_state.manager_name)}</p>
 <h2>선수 기록 및 지표</h2><table><thead><tr><th>선수</th><th>타수</th><th>안타</th><th>볼넷</th><th>타율</th><th>출루율</th></tr></thead>
 <tbody>{rows}</tbody></table>
 <p><b>계산식:</b> 타율 = 안타 ÷ 타수 &nbsp; | &nbsp; 출루율 = (안타 + 볼넷) ÷ (타수 + 볼넷)</p>
 <h2>최종 영입 결정</h2><p><b>최종 영입 선수:</b> {escape(player)}</p>
 <p><b>활용한 통계 지표:</b> {escape(metric)} ({displayed_rate(rate_for(player, metric))})</p>
 <h2>영입 이유</h2><div class="reason">{escape(st.session_state.reason)}</div>
-<footer>🏆 축하합니다! 여러분의 판단으로 우리 구단의 약점을 보완할 수 있게 되었습니다!</footer>
+<footer>🏆 {escape(st.session_state.manager_name)}님의 판단으로 우리 구단의 약점을 보완할 수 있게 되었습니다!</footer>
 <p><button onclick="window.print()">인쇄하기 / PDF로 저장</button></p></body></html>"""
 
 
@@ -625,7 +638,8 @@ def render_report() -> None:
     st.markdown(
         f"**선택한 선수 유형:** {st.session_state.goal}  \n"
         f"**처음에 선택한 영입 목표:** {GOALS[st.session_state.goal]['description']}  \n"
-        f"**첫 영입 후보 등록:** {st.session_state.recruited_candidate}"
+        f"**첫 영입 후보 등록:** {st.session_state.recruited_candidate}  \n"
+        f"**우리 구단을 위기에서 구해낸 해결사:** {escape(st.session_state.manager_name)}"
     )
     st.subheader("선수 기록 및 계산 결과")
     table_rows = []
@@ -658,7 +672,8 @@ def render_report() -> None:
     st.markdown("### 영입 이유")
     st.markdown(f'<div class="reason-card">{escape(st.session_state.reason)}</div>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="victory">🏆 축하합니다! 여러분의 판단으로 우리 구단의 약점을 보완할 수 있게 되었습니다! 🏆</div>',
+        f'<div class="victory">🏆 {escape(st.session_state.manager_name)}님의 판단으로 '
+        "우리 구단의 약점을 보완할 수 있게 되었습니다! 🏆</div>",
         unsafe_allow_html=True,
     )
     if st.button("다음 단계: 보고서 다운로드", type="primary", use_container_width=True):
